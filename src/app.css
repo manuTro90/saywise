@@ -1,0 +1,52 @@
+:root {
+  --bg: #f8fafc;
+  --card: #ffffff;
+  --text: #0f172a;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --primary: #0f766e;
+  --primary-text: #ffffff;
+  --accent: #fbbf24;
+  --danger: #dc2626;
+  --warn-bg: #fef3c7;
+  --radius: 14px;
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: #334155;
+    --primary: #14b8a6;
+    --primary-text: #042f2e;
+    --warn-bg: #422006;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+h1 { font-size: 1.25rem; margin: 0; }
+h2 { font-size: 1rem; margin: 1.5rem 0 0.5rem; color: var(--muted); font-weight: 600; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
+.btn { border: 0; border-radius: 10px; padding: 0.7rem 1rem; background: var(--border); font-weight: 600; }
+.btn.primary { background: var(--primary); color: var(--primary-text); }
+.btn.danger { background: transparent; color: var(--danger); }
+.btn:disabled { opacity: 0.5; }
+.muted { color: var(--muted); font-size: 0.875rem; }
+.field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; }
+.field span { font-size: 0.8rem; color: var(--muted); }
+.field input, .field select {
+  padding: 0.65rem 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); width: 100%;
+}
+.field.incerto input, .field.incerto select { background: var(--warn-bg); border-color: var(--accent); }
+.row { display: flex; gap: 0.5rem; }
+.row > * { flex: 1; }
+.list { list-style: none; padding: 0; margin: 0; }
+.list.card { padding: 0.25rem 1.1rem; }
+.list li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
+.list li:last-child { border-bottom: 0; }
+.amount { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
