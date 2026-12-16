@@ -54,7 +54,19 @@ export const BASE_METHODS: Method[] = [
   met('Carta Revolut', 'Revolut', ['carta revolut', 'ricaricabile', 'ricaricabile revolut']),
   met('PayPal', 'Revolut', ['paypal', 'pay pal', 'pei pal']),
   met('Contanti', 'Contanti', ['contanti', 'cash', 'in contanti']),
+  met('BancomatPay', 'Intesa Sanpaolo', ['bancomat pay', 'bancomatpay', 'bancomat pai', 'bancomat pei']),
+  met('Satispay', 'Webank', ['satispay', 'satis pay', 'satis pei', 'satispai', 'satis pai']),
+  // Addebiti diretti sul conto (bollette, rate, abbonamenti in RID/SDD)
+  ...(['Intesa', 'Webank', 'BBVA', 'Revolut'] as const).map((short) =>
+    met(`Addebito ${short}`, short === 'Intesa' ? 'Intesa Sanpaolo' : short, [
+      `addebito ${short.toLowerCase()}`, `addebito su ${short.toLowerCase()}`, `addebito diretto ${short.toLowerCase()}`,
+      `addebitato su ${short.toLowerCase()}`, `domiciliazione ${short.toLowerCase()}`, `rid ${short.toLowerCase()}`,
+    ]),
+  ),
 ];
+
+/** Carte e metodi aggiunti dopo la prima versione: vengono creati anche per chi usa già l'app. */
+export const ADDED_METHODS_V5 = ['BancomatPay', 'Satispay', 'Addebito Intesa', 'Addebito Webank', 'Addebito BBVA', 'Addebito Revolut'];
 
 /** Parole che indicano uno spostamento di soldi tra due conti. */
 export const TRANSFER_WORDS =

@@ -1,5 +1,5 @@
 import { db, type LocalExpense } from './db';
-import { BASE_ACCOUNTS, BASE_MARKETS, BASE_METHODS, BASE_PRODUCTS } from './dictionary';
+import { ADDED_METHODS_V5, BASE_ACCOUNTS, BASE_MARKETS, BASE_METHODS, BASE_PRODUCTS } from './dictionary';
 import { contiKey } from './sheets';
 import { simplify } from './parser/fuzzy';
 import { parse, scoreDrafts, unitPrice } from './parser/parse';
@@ -81,7 +81,7 @@ function enrich(e: LocalExpense, markets: Market[], products: Product[]): LocalE
 
 /** Passaggio al foglio v2 (colonne ridotte): le spese già sul telefono vengono ricopiate nel nuovo foglio. */
 async function migrate() {
-  if (['2', '3', '4'].includes(localStorage.getItem('schema') ?? '')) return;
+  if (['2', '3', '4', '5'].includes(localStorage.getItem('schema') ?? '')) return;
   const queued = new Set((await db.outbox.toArray()).map((o) => o.id));
   const expenses = await db.expenses.toArray();
   for (const e of expenses) if (!queued.has(e.id)) await db.outbox.add({ op: 'add', id: e.id, expense: e });
@@ -148,6 +148,21 @@ async function migrateAccounts() {
   localStorage.setItem('schema', '4');
 }
 
+/** v5: BancomatPay, Satispay e addebiti diretti. Li aggiungo solo se mancano e se il loro conto esiste. */
+async function migrateNewMethods() {
+  if (localStorage.getItem('schema') !== '4') return;
+  const accounts = new Set((await db.accounts.toArray()).map((a) => a.name));
+  const existing = await db.methods.toArray();
+  for (const name of ADDED_METHODS_V5) {
+    const base = BASE_METHODS.find((m) => m.name === name)!;
+    if (existing.some((m) => same(m.name, name)) || !accounts.has(base.account)) continue;
+    const method = { ...base, id: contiKey('carta', base.name) };
+    await db.methods.put(method);
+    await db.outbox.add({ op: 'method', id: method.id, method });
+  }
+  localStorage.setItem('schema', '5');
+}
+
 /** Conto da cui escono i soldi pagando con una carta. */
 export function accountOf(methodName: string): string {
   return app.methods.find((m) => same(m.name, methodName))?.account ?? '';
@@ -157,6 +172,7 @@ export async function reload() {
   await migrate();
   await migrateDates();
   await migrateAccounts();
+  await migrateNewMethods();
   const [expenses, markets, products, pending, recurring, accounts, methods] = await Promise.all([
     db.expenses.orderBy('date').reverse().toArray(),
     db.markets.toArray(),

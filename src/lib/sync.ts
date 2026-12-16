@@ -1,6 +1,6 @@
 import { db } from './db';
 import { getToken } from './auth';
-import { AuthError, accountToRow, appendRows, deleteRow, methodToRow, ensureLayout, renameSpreadsheet, writeSummary, expenseToRow, marketToRow, nameKey, productToRow, readAll, readKeys, recurringToRow, upsertRow } from './sheets';
+import { AuthError, accountToRow, appendRows, clearOrphanIds, deleteRow, methodToRow, ensureLayout, renameSpreadsheet, writeSummary, expenseToRow, marketToRow, nameKey, productToRow, readAll, readKeys, recurringToRow, upsertRow } from './sheets';
 
 export type SyncResult = 'ok' | 'auth' | 'offline' | 'error';
 
@@ -106,6 +106,7 @@ export function syncAll(): Promise<SyncResult> {
       }
       await flush();
       const data = await pull();
+      await clearOrphanIds(data.orphanRows);
       await writeSummary(data.expenses, data.accounts.length ? data.accounts : await db.accounts.toArray());
       return 'ok';
     } catch (e) {

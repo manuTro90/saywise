@@ -106,6 +106,10 @@ describe('conti e trasferimenti', () => {
     const d = one('pane 2 euro con Webank');
     expect(d.payment).toMatchObject({ name: 'Debito Webank', confidence: 0.5 }); // due carte: da confermare
     expect(one('libro 12 euro su Amazon con PayPal').payment?.name).toBe('PayPal');
+    expect(one('caffè 1,20 al bar con bancomat pay').payment?.name).toBe('BancomatPay');
+    expect(one('pizza 8 euro con Satispay').payment?.name).toBe('Satispay');
+    expect(one('bolletta luce 80 euro addebito su BBVA').payment?.name).toBe('Addebito BBVA');
+    expect(one('pane 2 euro con il bancomat Intesa').payment?.name).toBe('Debito Intesa');
   });
   it('trasferimenti', () => {
     expect(one('trasferito 100 euro da Intesa a Revolut')).toMatchObject({ flow: 'trasferimento', total: 100, account: 'Intesa Sanpaolo', toAccount: 'Revolut' });

@@ -162,6 +162,20 @@ export const marketToRow = (m: Market) => [txt(m.name), txt(m.aliases.join('|'))
 export const accountToRow = (a: Account) => [a.name, 'Conto', '', a.aliases.join('|'), a.initial];
 export const methodToRow = (m: Method) => [m.name, 'Carta', m.account, m.aliases.join('|'), ''];
 
+/** Riga senza data e senza importo (contenuto cancellato a mano, ID rimasto nella colonna nascosta). */
+const isEmptyRow = (r: unknown[]) => (r[0] === '' || r[0] === undefined) && (r[4] === '' || r[4] === undefined);
+
+/** Cancella gli ID rimasti nelle righe svuotate a mano, così il foglio torna pulito. */
+export async function clearOrphanIds(rows: number[]): Promise<void> {
+  if (!rows.length) return;
+  const id = await ensureSpreadsheet();
+  const c = lastCol('Spese');
+  await api(`${SHEETS}/${id}/values:batchClear`, {
+    method: 'POST',
+    body: JSON.stringify({ ranges: rows.map((r) => `Spese!${c}${r}`) }),
+  });
+}
+
 const splitAliases = (v: unknown) => str(v).split('|').map((s) => s.trim()).filter(Boolean);
 
 export function recurringToRow(r: Recurring): (string | number)[] {
@@ -181,7 +195,7 @@ function rowToRecurring(r: unknown[]): Recurring {
 }
 
 export async function readAll(): Promise<{
-  expenses: Expense[]; products: Product[]; markets: Market[]; recurring: Recurring[]; accounts: Account[]; methods: Method[];
+  expenses: Expense[]; orphanRows: number[]; products: Product[]; markets: Market[]; recurring: Recurring[]; accounts: Account[]; methods: Method[];
 }> {
   const id = await ensureSpreadsheet();
   const ranges = (Object.keys(HEADERS) as SheetName[]).map((s) => `ranges=${encodeURIComponent(`${s}!A2:${lastCol(s)}`)}`).join('&');
@@ -191,7 +205,9 @@ export async function readAll(): Promise<{
   const [s, p, m, ric, conti] = res.valueRanges.map((v) => v.values ?? []);
   const isCard = (r: unknown[]) => str(r[1]).toLowerCase().startsWith('cart');
   return {
-    expenses: s.filter((r) => r[11]).map(rowToExpense),
+    // Righe con l'ID ma senza data né importo: il contenuto è stato cancellato a mano, quindi la spesa non c'è più.
+    expenses: s.filter((r) => r[11] && !isEmptyRow(r)).map(rowToExpense),
+    orphanRows: s.flatMap((r, i) => (r[11] && isEmptyRow(r) ? [i + 2] : [])),
     products: p.filter((r) => r[0]).map((r) => ({
       id: nameKey(str(r[0])), name: str(r[0]), aliases: splitAliases(r[1]), category: str(r[2]) || 'Altro', unit: (str(r[3]) || 'pz') as Unit,
     })),

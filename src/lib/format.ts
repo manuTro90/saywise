@@ -2,7 +2,8 @@ const eur = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' 
 export const money = (n: number) => eur.format(n);
 
 export function shortDate(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number);
+  const [y, m, d] = (iso ?? '').split('-').map(Number);
+  if (!y || !m || !d) return 'senza data';
   return new Date(y, m - 1, d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
 }
 
