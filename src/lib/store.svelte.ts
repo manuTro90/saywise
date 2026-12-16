@@ -1,6 +1,6 @@
 import { db, type LocalExpense } from './db';
 import { ADDED_METHODS_V5, BASE_ACCOUNTS, BASE_MARKETS, BASE_METHODS, BASE_PRODUCTS } from './dictionary';
-import { contiKey } from './sheets';
+import { contiKey, sheetUrl } from './sheets';
 import { simplify } from './parser/fuzzy';
 import { parse, scoreDrafts, unitPrice } from './parser/parse';
 import { syncAll, type SyncResult } from './sync';
@@ -174,6 +174,20 @@ async function migrateNewMethods() {
   localStorage.setItem('schema', '5');
 }
 
+/**
+ * Ripara i dispositivi aperti con la versione che metteva in coda i conti iniziali:
+ * se qui non è mai stato collegato un foglio, non ci sono spese e la coda contiene solo conti e carte,
+ * la scarto. I conti verranno presi dal foglio (o inviati, se il foglio non ne ha) al primo accesso.
+ */
+async function healFreshQueue() {
+  if (sheetUrl()) return;
+  const items = await db.outbox.toArray();
+  if (!items.length || !items.every((o) => o.op === 'account' || o.op === 'method')) return;
+  if (await db.expenses.count()) return;
+  await db.outbox.clear();
+  localStorage.setItem('seedConti', '1');
+}
+
 /** Conto da cui escono i soldi pagando con una carta. */
 export function accountOf(methodName: string): string {
   return app.methods.find((m) => same(m.name, methodName))?.account ?? '';
@@ -184,6 +198,7 @@ export async function reload() {
   await migrateDates();
   await migrateAccounts();
   await migrateNewMethods();
+  await healFreshQueue();
   const [expenses, markets, products, pending, recurring, accounts, methods] = await Promise.all([
     db.expenses.orderBy('date').reverse().toArray(),
     db.markets.toArray(),
