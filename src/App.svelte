@@ -9,6 +9,7 @@
   import Settings from './routes/Settings.svelte';
   import RecurringView from './routes/Recurring.svelte';
   import Accounts from './routes/Accounts.svelte';
+  import Debts from './routes/Debts.svelte';
 
   let updateSW: ((reload?: boolean) => Promise<void>) | null = $state(null);
   let needRefresh = $state(false);
@@ -65,6 +66,8 @@
     <RecurringView />
   {:else if app.route === 'conti'}
     <Accounts />
+  {:else if app.route === 'debiti'}
+    <Debts />
   {:else}
     <Settings />
   {/if}

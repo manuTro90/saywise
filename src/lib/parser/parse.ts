@@ -189,7 +189,7 @@ interface Segment {
   words: string[];
 }
 
-function extractPrice(words: string[]): { total: number | null; confidence: number; words: string[] } {
+export function extractPrice(words: string[]): { total: number | null; confidence: number; words: string[] } {
   const w = [...words];
   const take = (start: number, len: number, value: number, confidence: number) => {
     w.splice(start, len);

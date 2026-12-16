@@ -17,6 +17,10 @@
     return { out: sum('uscita'), in: sum('entrata') };
   });
 
+  const openDebts = $derived(app.debts.filter((d) => !d.done));
+  const toHave = $derived(openDebts.filter((d) => d.direction === 'avere').reduce((s, d) => s + d.total, 0));
+  const toGive = $derived(openDebts.filter((d) => d.direction === 'dare').reduce((s, d) => s + d.total, 0));
+
   async function toggleMic() {
     if (listening) return listening.stop();
     typed = '';
@@ -55,6 +59,15 @@
   <div><span class="muted">Entrate</span><strong class="in">{money(month.in)}</strong></div>
   <div><span class="muted">Saldo</span><strong>{money(month.in - month.out)}</strong></div>
 </div>
+
+<button class="card debts" onclick={() => (app.route = 'debiti')}>
+  <span>🤝 Dare e avere</span>
+  <span>
+    {#if toHave}<strong class="in">+{money(toHave)}</strong>{/if}
+    {#if toGive}<strong class="out">−{money(toGive)}</strong>{/if}
+    {#if !openDebts.length}<span class="muted">nessuno in sospeso ›</span>{/if}
+  </span>
+</button>
 
 <section class="entry">
   <form onsubmit={submitText} class="bar-input">
@@ -103,6 +116,13 @@
   .totals { display: flex; justify-content: space-between; margin-top: 0.75rem; padding: 0.75rem 1rem; }
   .totals div { display: flex; flex-direction: column; gap: 2px; }
   .totals .in { color: #16a34a; }
+  .debts {
+    display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 0.75rem;
+    padding: 0.7rem 1rem; font: inherit; color: inherit; cursor: pointer; text-align: left;
+  }
+  .debts strong { margin-left: 0.6rem; }
+  .debts .in { color: #16a34a; }
+  .debts .out { color: var(--danger); }
   .entry { padding: 1.5rem 0 0.25rem; }
   .bar-input { display: flex; gap: 0.5rem; align-items: center; }
   .bar-input input {

@@ -118,3 +118,18 @@ describe('conti e trasferimenti', () => {
     expect(one('versato 200 euro su Intesa')).toMatchObject({ account: 'Contanti', toAccount: 'Intesa Sanpaolo' });
   });
 });
+
+import { parseDebt } from '../src/lib/debts';
+
+describe('dare e avere', () => {
+  const t = new Date(2026, 11, 14);
+  it.each([
+    ['devo dare 20 euro a Marco per la cena', { direction: 'dare', person: 'Marco', total: 20, description: 'La cena' }],
+    ['Luca mi deve 15 euro', { direction: 'avere', person: 'Luca', total: 15 }],
+    ['ho prestato 50 euro a Giulia', { direction: 'avere', person: 'Giulia', total: 50 }],
+    ['devo avere 30 euro da Sara per il regalo', { direction: 'avere', person: 'Sara', total: 30, description: 'Il regalo' }],
+    ['Paolo mi ha prestato 10 euro', { direction: 'dare', person: 'Paolo', total: 10 }],
+    ['devo 12,50 euro a Anna Rossi', { direction: 'dare', person: 'Anna Rossi', total: 12.5 }],
+  ])('%s', (s, expected) => expect(parseDebt(s, t)).toMatchObject(expected));
+  it('spesa normale', () => expect(parseDebt('latte 1,29 da Lidl', t)).toBeNull());
+});

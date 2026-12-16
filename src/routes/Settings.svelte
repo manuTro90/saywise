@@ -56,6 +56,11 @@
   </div>
 {/if}
 
+<h2>Promemoria</h2>
+<div class="card">
+  <button class="btn" style="width: 100%" onclick={() => (app.route = 'debiti')}>🤝 Dare e avere</button>
+</div>
+
 <h2>Market</h2>
 <div class="card">
   <p class="muted">

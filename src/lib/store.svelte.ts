@@ -8,8 +8,9 @@ import { getEmail, getToken } from './auth';
 import type { Account, Draft, Expense, Market, Method, Product } from './types';
 import { dueDates, occurrenceId, type Recurring } from './recurring';
 import { toISODate } from './parser/date';
+import { parseDebt, type Debt } from './debts';
 
-export type Route = 'home' | 'conferma' | 'storico' | 'ricorrenti' | 'conti' | 'impostazioni';
+export type Route = 'home' | 'conferma' | 'storico' | 'ricorrenti' | 'conti' | 'debiti' | 'impostazioni';
 
 /** Bozza modificabile nella schermata di conferma. */
 export interface EditDraft {
@@ -31,6 +32,9 @@ export const app = $state({
   products: [...BASE_PRODUCTS] as Product[],
   accounts: [] as Account[],
   methods: [] as Method[],
+  debts: [] as Debt[],
+  /** Promemoria da aprire nella sezione Dare e avere (dettato a voce o nuovo). */
+  debtDraft: null as Debt | null,
   recurring: [] as Recurring[],
   pending: 0,
   syncStatus: null as SyncResult | null,
@@ -182,6 +186,7 @@ export async function reload() {
     db.accounts.toArray(),
     db.methods.toArray(),
   ]);
+  app.debts = (await db.debts.toArray()).sort((a, b) => b.date.localeCompare(a.date));
   app.accounts = accounts.sort((a, b) => a.name.localeCompare(b.name));
   app.methods = methods.sort((a, b) => a.name.localeCompare(b.name));
   app.recurring = recurring.sort((a, b) => a.description.localeCompare(b.description));
@@ -254,6 +259,15 @@ export async function sync(): Promise<SyncResult> {
 
 /** Analizza una o più alternative del riconoscimento vocale e apre la conferma con la migliore. */
 export function analyze(alternatives: string[]) {
+  // "Luca mi deve 15 euro": è un promemoria di dare/avere, non una spesa.
+  for (const t of alternatives) {
+    const debt = parseDebt(t);
+    if (debt) {
+      app.debtDraft = { ...debt, id: crypto.randomUUID(), due: null, done: false, doneDate: null };
+      app.route = 'debiti';
+      return;
+    }
+  }
   const ctx = { markets: app.markets, products: app.products, methods: app.methods, accounts: app.accounts };
   const best = alternatives
     .map((t) => parse(t, ctx))
@@ -485,5 +499,28 @@ export async function deleteMethod(m: Method) {
   await db.outbox.add({ op: 'contiDelete', id: m.id });
   await reload();
   toast('Carta eliminata');
+  void sync();
+}
+
+export async function saveDebt(d: Debt) {
+  const plain = $state.snapshot(d) as Debt;
+  await db.debts.put(plain);
+  await db.outbox.add({ op: 'debt', id: plain.id, debt: plain });
+  await reload();
+  void sync();
+}
+
+/** Segna come saldato (o riapre) un promemoria. */
+export async function toggleDebt(d: Debt) {
+  const done = !d.done;
+  await saveDebt({ ...(($state.snapshot(d)) as Debt), done, doneDate: done ? toISODate(new Date()) : null });
+  toast(done ? 'Segnato come saldato' : 'Riaperto');
+}
+
+export async function deleteDebt(id: string) {
+  await db.debts.delete(id);
+  await db.outbox.add({ op: 'debtDelete', id });
+  await reload();
+  toast('Promemoria eliminato');
   void sync();
 }

@@ -1,6 +1,6 @@
 import { db } from './db';
 import { getToken } from './auth';
-import { AuthError, accountToRow, appendRows, clearOrphanIds, deleteRow, methodToRow, ensureLayout, renameSpreadsheet, writeSummary, expenseToRow, marketToRow, nameKey, productToRow, readAll, readKeys, recurringToRow, upsertRow } from './sheets';
+import { AuthError, accountToRow, appendRows, clearOrphanIds, debtToRow, deleteRow, methodToRow, ensureLayout, renameSpreadsheet, writeSummary, expenseToRow, marketToRow, nameKey, productToRow, readAll, readKeys, recurringToRow, upsertRow } from './sheets';
 
 export type SyncResult = 'ok' | 'auth' | 'offline' | 'error';
 
@@ -46,6 +46,12 @@ async function flush(): Promise<void> {
       case 'contiDelete':
         await deleteRow('Conti', item.id);
         break;
+      case 'debt':
+        await upsertRow('Dare e avere', item.id, debtToRow(item.debt));
+        break;
+      case 'debtDelete':
+        await deleteRow('Dare e avere', item.id);
+        break;
     }
     await db.outbox.delete(item.seq!);
     if (item.op === 'add' || item.op === 'update') await db.expenses.update(item.id, { synced: 1 });
@@ -58,7 +64,7 @@ async function flush(): Promise<void> {
 async function pull(): Promise<Awaited<ReturnType<typeof readAll>>> {
   const data = await readAll();
   const pending = new Set((await db.outbox.toArray()).map((o) => o.id));
-  await db.transaction('rw', [db.expenses, db.products, db.markets, db.recurring, db.accounts, db.methods], async () => {
+  await db.transaction('rw', [db.expenses, db.products, db.markets, db.recurring, db.accounts, db.methods, db.debts], async () => {
     const remoteIds = new Set(data.expenses.map((e) => e.id));
     const stale = (await db.expenses.where('synced').equals(1).primaryKeys()).filter((id) => !remoteIds.has(id) && !pending.has(id));
     await db.expenses.bulkDelete(stale);
@@ -75,6 +81,11 @@ async function pull(): Promise<Awaited<ReturnType<typeof readAll>>> {
         await (table as any).bulkPut(remote.filter((x) => !pending.has(x.id)));
       }
     }
+    // Dare e avere: il foglio è la fonte di verità, tranne le modifiche ancora da inviare.
+    const remoteDebts = new Set(data.debts.map((d) => d.id));
+    const localDebts = await db.debts.toArray();
+    await db.debts.bulkDelete(localDebts.filter((d) => !remoteDebts.has(d.id) && !pending.has(d.id)).map((d) => d.id));
+    await db.debts.bulkPut(data.debts.filter((d) => !pending.has(d.id)));
     // Ricorrenti: il foglio è la fonte di verità, tranne quelle con modifiche ancora da inviare.
     const remoteRec = new Set(data.recurring.map((r) => r.id));
     const localRec = await db.recurring.toArray();

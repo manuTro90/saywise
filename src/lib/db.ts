@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { Account, Expense, Market, Method, Product } from './types';
 import type { Recurring } from './recurring';
+import type { Debt } from './debts';
 
 export interface LocalExpense extends Expense {
   synced: 0 | 1;
@@ -16,7 +17,9 @@ export type OutboxItem =
   | { seq?: number; op: 'recurringDelete'; id: string }
   | { seq?: number; op: 'account'; id: string; account: Account }
   | { seq?: number; op: 'method'; id: string; method: Method }
-  | { seq?: number; op: 'contiDelete'; id: string };
+  | { seq?: number; op: 'contiDelete'; id: string }
+  | { seq?: number; op: 'debt'; id: string; debt: Debt }
+  | { seq?: number; op: 'debtDelete'; id: string };
 
 class SpeseDB extends Dexie {
   expenses!: Table<LocalExpense, string>;
@@ -26,6 +29,7 @@ class SpeseDB extends Dexie {
   recurring!: Table<Recurring, string>;
   accounts!: Table<Account, string>;
   methods!: Table<Method, string>;
+  debts!: Table<Debt, string>;
 
   constructor() {
     super('spese-a-voce');
@@ -37,6 +41,7 @@ class SpeseDB extends Dexie {
     });
     this.version(2).stores({ recurring: 'id' });
     this.version(3).stores({ accounts: 'id', methods: 'id' });
+    this.version(4).stores({ debts: 'id' });
   }
 }
 

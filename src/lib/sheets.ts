@@ -3,6 +3,7 @@ import { clearToken, getToken } from './auth';
 import { simplify } from './parser/fuzzy';
 import type { Account, Expense, Market, Method, Product, Unit } from './types';
 import type { Frequency, Recurring } from './recurring';
+import type { Debt } from './debts';
 
 export class AuthError extends Error {}
 
@@ -18,13 +19,16 @@ export const HEADERS = {
   Market: ['Nome', 'Alias'],
   Ricorrenti: ['Descrizione', 'Tipo', 'Importo', 'Categoria', 'Market / fonte', 'Pagamento', 'Frequenza', 'Dal', 'Al', 'Ultima registrata', 'ID'],
   Conti: ['Nome', 'Tipo', 'Conto', 'Alias', 'Saldo iniziale'],
+  'Dare e avere': ['Tipo', 'Persona', 'Importo', 'Descrizione', 'Data', 'Scadenza', 'Saldato', 'Saldato il', 'ID'],
 } as const;
 export type SheetName = keyof typeof HEADERS;
 
 const col = (n: number) => String.fromCharCode(64 + n);
 const lastCol = (s: SheetName) => col(HEADERS[s].length);
 /** Colonna che identifica la riga: l'ID per le spese, il nome per prodotti e market. */
-const keyCol = (s: SheetName) => (s === 'Spese' || s === 'Ricorrenti' ? lastCol(s) : 'A');
+const keyCol = (s: SheetName) => (s === 'Spese' || s === 'Ricorrenti' || s === 'Dare e avere' ? lastCol(s) : 'A');
+/** Nome del foglio per i riferimenti A1: tra apici, così funzionano anche i nomi con spazi. */
+const q = (s: string) => `'${s}'`;
 /** Chiave di una riga del foglio Conti: un conto e una carta possono avere lo stesso nome (es. Contanti). */
 export const contiKey = (tipo: 'conto' | 'carta', name: string) => `${tipo}:${nameKey(name)}`;
 
@@ -178,6 +182,21 @@ export async function clearOrphanIds(rows: number[]): Promise<void> {
 
 const splitAliases = (v: unknown) => str(v).split('|').map((s) => s.trim()).filter(Boolean);
 
+export function debtToRow(d: Debt): (string | number)[] {
+  return [
+    d.direction === 'dare' ? 'Da dare' : 'Da avere', d.person, d.total, d.description, isoToSerial(d.date),
+    d.due ? isoToSerial(d.due) : '', d.done ? 'Sì' : 'No', d.doneDate ? isoToSerial(d.doneDate) : '', d.id,
+  ];
+}
+
+function rowToDebt(r: unknown[]): Debt {
+  const date = (v: unknown) => (v === '' || v === undefined || v === null ? null : serialToISO(v));
+  return {
+    direction: str(r[0]).toLowerCase().includes('dare') ? 'dare' : 'avere', person: str(r[1]), total: Number(r[2] ?? 0),
+    description: str(r[3]), date: date(r[4]) ?? '', due: date(r[5]), done: /^s/i.test(str(r[6])), doneDate: date(r[7]), id: str(r[8]),
+  };
+}
+
 export function recurringToRow(r: Recurring): (string | number)[] {
   return [
     r.description, r.flow === 'entrata' ? 'Entrata' : 'Uscita', r.total, r.category, r.marketName, r.payment,
@@ -195,18 +214,19 @@ function rowToRecurring(r: unknown[]): Recurring {
 }
 
 export async function readAll(): Promise<{
-  expenses: Expense[]; orphanRows: number[]; products: Product[]; markets: Market[]; recurring: Recurring[]; accounts: Account[]; methods: Method[];
+  expenses: Expense[]; orphanRows: number[]; debts: Debt[]; products: Product[]; markets: Market[]; recurring: Recurring[]; accounts: Account[]; methods: Method[];
 }> {
   const id = await ensureSpreadsheet();
-  const ranges = (Object.keys(HEADERS) as SheetName[]).map((s) => `ranges=${encodeURIComponent(`${s}!A2:${lastCol(s)}`)}`).join('&');
+  const ranges = (Object.keys(HEADERS) as SheetName[]).map((s) => `ranges=${encodeURIComponent(`${q(s)}!A2:${lastCol(s)}`)}`).join('&');
   const res = await api<{ valueRanges: { values?: unknown[][] }[] }>(
     `${SHEETS}/${id}/values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`,
   );
-  const [s, p, m, ric, conti] = res.valueRanges.map((v) => v.values ?? []);
+  const [s, p, m, ric, conti, deb] = res.valueRanges.map((v) => v.values ?? []);
   const isCard = (r: unknown[]) => str(r[1]).toLowerCase().startsWith('cart');
   return {
     // Righe con l'ID ma senza data né importo: il contenuto è stato cancellato a mano, quindi la spesa non c'è più.
     expenses: s.filter((r) => r[11] && !isEmptyRow(r)).map(rowToExpense),
+    debts: deb.filter((r) => r[8] && r[2] !== '' && r[2] !== undefined).map(rowToDebt),
     orphanRows: s.flatMap((r, i) => (r[11] && isEmptyRow(r) ? [i + 2] : [])),
     products: p.filter((r) => r[0]).map((r) => ({
       id: nameKey(str(r[0])), name: str(r[0]), aliases: splitAliases(r[1]), category: str(r[2]) || 'Altro', unit: (str(r[3]) || 'pz') as Unit,
@@ -253,7 +273,7 @@ export async function ensureLayout(): Promise<void> {
     });
     ids = await sheetIds(id);
     for (const title of missing.filter((t): t is SheetName => t in HEADERS)) {
-      await api(`${SHEETS}/${id}/values/${encodeURIComponent(`${title}!A1`)}?valueInputOption=RAW`, {
+      await api(`${SHEETS}/${id}/values/${encodeURIComponent(`${q(title)}!A1`)}?valueInputOption=RAW`, {
         method: 'PUT',
         body: JSON.stringify({ values: [HEADERS[title]] }),
       });
@@ -261,6 +281,8 @@ export async function ensureLayout(): Promise<void> {
   }
   const C = ids.Ricorrenti;
   const K = ids.Conti;
+  const D = ids['Dare e avere'];
+  const debLast = HEADERS['Dare e avere'].length;
   const ricLast = HEADERS.Ricorrenti.length;
   const range = (sheetId: number, r1: number, r2: number | null, c1: number, c2: number) => ({
     sheetId, startRowIndex: r1, ...(r2 !== null && { endRowIndex: r2 }), startColumnIndex: c1, endColumnIndex: c2,
@@ -279,6 +301,11 @@ export async function ensureLayout(): Promise<void> {
         fmt(range(S, 1, null, 4, 5), EURO, 'numberFormat'),
         fmt(range(C, 0, 1, 0, ricLast), head, 'textFormat,backgroundColor'),
         fmt(range(K, 1, null, 4, 5), EURO, 'numberFormat'),
+        fmt(range(D, 0, 1, 0, debLast), head, 'textFormat,backgroundColor'),
+        fmt(range(D, 1, null, 2, 3), EURO, 'numberFormat'),
+        fmt(range(D, 1, null, 4, 6), { numberFormat: { type: 'DATE', pattern: 'dd/mm/yyyy' } }, 'numberFormat'),
+        fmt(range(D, 1, null, 7, 8), { numberFormat: { type: 'DATE', pattern: 'dd/mm/yyyy' } }, 'numberFormat'),
+        { updateDimensionProperties: { range: { sheetId: D, dimension: 'COLUMNS', startIndex: debLast - 1, endIndex: debLast }, properties: { hiddenByUser: true }, fields: 'hiddenByUser' } },
         fmt(range(C, 1, null, 2, 3), EURO, 'numberFormat'),
         fmt(range(C, 1, null, 7, 10), { numberFormat: { type: 'DATE', pattern: 'dd/mm/yyyy' } }, 'numberFormat'),
         { updateDimensionProperties: { range: { sheetId: C, dimension: 'COLUMNS', startIndex: ricLast - 1, endIndex: ricLast }, properties: { hiddenByUser: true }, fields: 'hiddenByUser' } },
@@ -367,10 +394,10 @@ export async function writeSummary(expenses: Expense[], accounts: Account[]): Pr
 export async function readKeys(sheet: SheetName): Promise<string[]> {
   const id = await ensureSpreadsheet();
   const c = keyCol(sheet);
-  const range = sheet === 'Conti' ? 'Conti!A:B' : `${sheet}!${c}:${c}`;
-  const res = await api<{ values?: string[][] }>(`${SHEETS}/${id}/values/${range}`);
+  const range = sheet === 'Conti' ? 'Conti!A:B' : `${q(sheet)}!${c}:${c}`;
+  const res = await api<{ values?: string[][] }>(`${SHEETS}/${id}/values/${encodeURIComponent(range)}`);
   return (res.values ?? []).map((r) => {
-    if (sheet === 'Spese' || sheet === 'Ricorrenti') return r[0] ?? '';
+    if (sheet === 'Spese' || sheet === 'Ricorrenti' || sheet === 'Dare e avere') return r[0] ?? '';
     if (sheet === 'Conti') return contiKey((r[1] ?? '').toLowerCase().startsWith('cart') ? 'carta' : 'conto', r[0] ?? '');
     return nameKey(r[0] ?? '');
   });
@@ -378,7 +405,7 @@ export async function readKeys(sheet: SheetName): Promise<string[]> {
 
 export async function appendRows(sheet: SheetName, rows: (string | number)[][]): Promise<void> {
   const id = await ensureSpreadsheet();
-  await api(`${SHEETS}/${id}/values/${sheet}!A1:append?valueInputOption=RAW&insertDataOption=OVERWRITE`, {
+  await api(`${SHEETS}/${id}/values/${encodeURIComponent(`${q(sheet)}!A1`)}:append?valueInputOption=RAW&insertDataOption=OVERWRITE`, {
     method: 'POST',
     body: JSON.stringify({ values: rows }),
   });
@@ -389,7 +416,7 @@ export async function upsertRow(sheet: SheetName, key: string, values: (string |
   const id = await ensureSpreadsheet();
   const index = (await readKeys(sheet)).indexOf(key);
   if (index === -1) return appendRows(sheet, [values]);
-  const range = `${sheet}!A${index + 1}:${lastCol(sheet)}${index + 1}`;
+  const range = encodeURIComponent(`${q(sheet)}!A${index + 1}:${lastCol(sheet)}${index + 1}`);
   await api(`${SHEETS}/${id}/values/${range}?valueInputOption=RAW`, {
     method: 'PUT',
     body: JSON.stringify({ values: [values] }),
