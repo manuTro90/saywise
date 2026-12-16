@@ -1,5 +1,8 @@
+import { privacy } from './privacy.svelte';
+
 const eur = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
-export const money = (n: number) => eur.format(n);
+/** Importo in euro; in modalità privacy mostra solo dei pallini. */
+export const money = (n: number) => (privacy.hidden ? '•••• €' : eur.format(n));
 
 export function shortDate(iso: string): string {
   const [y, m, d] = (iso ?? '').split('-').map(Number);

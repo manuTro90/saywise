@@ -2,6 +2,7 @@
   import { app, deleteAccount, deleteMethod, newTransfer, saveAccount, saveMethod, toast } from '../lib/store.svelte';
   import { accountBalances } from '../lib/sheets';
   import { money } from '../lib/format';
+  import EyeToggle from '../lib/EyeToggle.svelte';
   import type { Account, Method } from '../lib/types';
 
   const balances = $derived(new Map(accountBalances(app.expenses, app.accounts).map((b) => [b.name, b.balance])));
@@ -68,6 +69,7 @@
 
 <header>
   <h1>Conti</h1>
+  <span class="tools"><EyeToggle /></span>
   <button class="btn primary" onclick={() => newTransfer()}>⇄ Sposta soldi</button>
 </header>
 
@@ -140,7 +142,8 @@
 {/if}
 
 <style>
-  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+  header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
+  .tools { margin-right: auto; }
   h2 { margin-top: 0; }
   .total { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 1rem; }
   .total strong { font-size: 1.3rem; }

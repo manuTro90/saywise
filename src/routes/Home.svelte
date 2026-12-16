@@ -4,6 +4,7 @@
   import { listen, speechSupported, type Listening } from '../lib/speech';
   import { money } from '../lib/format';
   import ExpenseItem from '../lib/ExpenseItem.svelte';
+  import EyeToggle from '../lib/EyeToggle.svelte';
 
   let { autoListen = false }: { autoListen?: boolean } = $props();
 
@@ -53,6 +54,7 @@
 
 <header>
   <h1>Saywise</h1>
+  <EyeToggle />
 </header>
 <div class="card totals">
   <div><span class="muted">Uscite del mese</span><strong>{money(month.out)}</strong></div>
@@ -113,6 +115,7 @@
 {/if}
 
 <style>
+  header { display: flex; justify-content: space-between; align-items: center; }
   .totals { display: flex; justify-content: space-between; margin-top: 0.75rem; padding: 0.75rem 1rem; }
   .totals div { display: flex; flex-direction: column; gap: 2px; }
   .totals .in { color: #16a34a; }
