@@ -10,6 +10,7 @@
   import RecurringView from './routes/Recurring.svelte';
   import Accounts from './routes/Accounts.svelte';
   import Debts from './routes/Debts.svelte';
+  import EyeToggle from './lib/EyeToggle.svelte';
 
   let updateSW: ((reload?: boolean) => Promise<void>) | null = $state(null);
   let needRefresh = $state(false);
@@ -56,6 +57,11 @@
     </div>
   {/if}
 
+  <!-- Occhio della privacy: in alto a destra in ogni pagina tranne "Altro". Con float il titolo della pagina gli scorre accanto. -->
+  {#if app.route !== 'impostazioni'}
+    <div class="eye-slot"><EyeToggle /></div>
+  {/if}
+
   {#if app.route === 'home'}
     <Home {autoListen} />
   {:else if app.route === 'conferma'}
@@ -89,6 +95,7 @@
 
 <style>
   main { max-width: 560px; margin: 0 auto; padding: 1rem 1rem 6rem; padding-top: max(1rem, env(safe-area-inset-top)); }
+  .eye-slot { float: right; margin: 0 0 0.25rem 0.5rem; }
   .banner {
     display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
     background: var(--warn-bg); border-radius: var(--radius); padding: 0.6rem 0.6rem 0.6rem 1rem; margin-bottom: 1rem; font-size: 0.9rem;

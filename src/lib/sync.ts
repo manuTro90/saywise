@@ -117,6 +117,15 @@ export function syncAll(): Promise<SyncResult> {
       }
       await flush();
       const data = await pull();
+      // Dispositivo nuovo e foglio senza conti: invio i conti e le carte iniziali.
+      if (localStorage.getItem('seedConti')) {
+        if (!data.accounts.length && !data.methods.length) {
+          for (const account of await db.accounts.toArray()) await db.outbox.add({ op: 'account', id: account.id, account });
+          for (const method of await db.methods.toArray()) await db.outbox.add({ op: 'method', id: method.id, method });
+          await flush();
+        }
+        localStorage.removeItem('seedConti');
+      }
       await clearOrphanIds(data.orphanRows);
       await writeSummary(data.expenses, data.accounts.length ? data.accounts : await db.accounts.toArray());
       return 'ok';

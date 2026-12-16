@@ -121,6 +121,8 @@ function findMethod(name: string, methods: Method[], accounts: Account[]): Metho
  */
 async function migrateAccounts() {
   if (localStorage.getItem('schema') !== '3') return;
+  // Dispositivo nuovo (nessuna spesa locale): conti e carte arriveranno dal foglio, se ci sono già.
+  const freshInstall = !(await db.expenses.count());
   if (!(await db.accounts.count())) {
     await db.accounts.bulkPut(BASE_ACCOUNTS.map((a) => ({ ...a, id: contiKey('conto', a.name) })));
     await db.methods.bulkPut(BASE_METHODS.map((m) => ({ ...m, id: contiKey('carta', m.name) })));
@@ -129,8 +131,13 @@ async function migrateAccounts() {
   const methods = await db.methods.toArray();
   // Le operazioni in coda erano per il vecchio foglio: le sostituisco con la copia completa.
   await db.outbox.clear();
-  for (const a of accounts) await db.outbox.add({ op: 'account', id: a.id, account: a });
-  for (const m of methods) await db.outbox.add({ op: 'method', id: m.id, method: m });
+  if (freshInstall) {
+    // Li invio solo dopo aver visto che il foglio non ne contiene (vedi sync.ts).
+    localStorage.setItem('seedConti', '1');
+  } else {
+    for (const a of accounts) await db.outbox.add({ op: 'account', id: a.id, account: a });
+    for (const m of methods) await db.outbox.add({ op: 'method', id: m.id, method: m });
+  }
   for (const e of await db.expenses.toArray()) {
     const m = findMethod(e.payment ?? '', methods, accounts);
     const flow = e.flow ?? 'uscita';
